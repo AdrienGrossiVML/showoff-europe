@@ -5,7 +5,7 @@ const LIBRES = new Set(['', 'index.html', 'sw.js', 'crypt.json', 'verif.enc'])
 const TYPES = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json',
   svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm',
-  glb: 'model/gltf-binary', hdr: 'application/octet-stream', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf', ico: 'image/x-icon',
+  glb: 'model/gltf-binary', hdr: 'application/octet-stream', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf', ico: 'image/x-icon', wasm: 'application/wasm',
 }
 
 self.addEventListener('install', () => self.skipWaiting())
