@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Showoff · WPP Europe</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: #000; color: #fff; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  main { min-height: 100%; display: grid; place-items: center; padding: 24px; }
+  form { width: min(420px, 100%); }
+  .eti { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a8f99; }
+  .eti::before { content: ''; width: 8px; height: 8px; background: #fff; }
+  h1 { margin: 0 0 36px; font-size: 44px; line-height: 1.05; letter-spacing: -0.02em; }
+  label { display: block; font-size: 13px; color: #8a8f99; margin-bottom: 8px; }
+  input[type=password] { width: 100%; padding: 14px 16px; background: #0e0f12; border: 1px solid #33363d; border-radius: 8px; color: #fff; font-size: 17px; }
+  input[type=password]:focus { outline: none; border-color: #fff; }
+  .souvenir { display: flex; align-items: center; gap: 10px; margin: 16px 0 24px; font-size: 14px; color: #c9ccd3; }
+  button { width: 100%; padding: 14px; border: 0; border-radius: 8px; background: #fff; color: #000; font-size: 16px; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  .msg { min-height: 20px; margin-top: 14px; font-size: 14px; color: #ff8a8a; }
+  .note { margin-top: 28px; font-size: 12px; color: #5d616b; }
+</style>
+</head>
+<body>
+<main>
+  <form id="f" autocomplete="off">
+    <p class="eti">VML · WPP Europe</p>
+    <h1>Showoff.<br>Three AI cases.</h1>
+    <label for="mdp">Password</label>
+    <input id="mdp" type="password" required autofocus>
+    <label class="souvenir"><input id="souvenir" type="checkbox" checked> Remember me on this browser (30 days)</label>
+    <button id="b" type="submit">Enter</button>
+    <p class="msg" id="msg"></p>
+    <p class="note">Confidential · internal use only. Best viewed full screen (F11) in a recent Chrome or Edge. Use the arrow keys to navigate.</p>
+  </form>
+</main>
+<script>
+// Page d'entrée : le mot de passe donne la clé (PBKDF2) qui déchiffre chaque fichier de la présentation (AES-GCM),
+// à la volée, dans le navigateur (sw.js). La clé est gardée sur ce navigateur (IndexedDB), jamais le mot de passe.
+const PRESENTATION = 'presentation.html?v=sequence'
+const base = () => new Promise((ok, ko) => { const r = indexedDB.open('showoff', 1); r.onupgradeneeded = () => r.result.createObjectStore('cle'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error) })
+async function lireCle() { const db = await base(); return new Promise((ok) => { const r = db.transaction('cle').objectStore('cle').get('k'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null) }) }
+async function ecrireCle(v) { const db = await base(); return new Promise((ok) => { const t = db.transaction('cle', 'readwrite'); t.objectStore('cle').put(v, 'k'); t.oncomplete = ok }) }
+async function travailleur() { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready }
+async function entrer() { await travailleur(); location.href = PRESENTATION }
+
+async function deriver(mdp, c) {
+  const brut = await crypto.subtle.importKey('raw', new TextEncoder().encode(mdp), 'PBKDF2', false, ['deriveKey'])
+  const sel = Uint8Array.from(atob(c.sel), (x) => x.charCodeAt(0))
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: sel, iterations: c.iterations, hash: 'SHA-256' }, brut, { name: 'AES-GCM', length: 256 }, true, ['decrypt'])
+}
+async function dechiffrer(cle, buf) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, cle, buf.slice(12)) }
+
+;(async () => {
+  if (!('serviceWorker' in navigator) || !crypto.subtle) { document.getElementById('msg').textContent = 'Please open this page in a recent Chrome or Edge.'; return }
+  const c = await lireCle()
+  if (c && c.expire > Date.now()) entrer()
+})()
+
+document.getElementById('f').addEventListener('submit', async (ev) => {
+  ev.preventDefault()
+  const b = document.getElementById('b'); const msg = document.getElementById('msg')
+  b.disabled = true; msg.textContent = ''
+  try {
+    const c = await (await fetch('crypt.json', { cache: 'no-store' })).json()
+    const cle = await deriver(document.getElementById('mdp').value, c)
+    const verif = new TextDecoder().decode(await dechiffrer(cle, await (await fetch('verif.enc', { cache: 'no-store' })).arrayBuffer()))
+    if (verif !== 'showoff') throw new Error('verif')
+    const duree = document.getElementById('souvenir').checked ? 30 * 864e5 : 12 * 36e5
+    await ecrireCle({ brut: await crypto.subtle.exportKey('raw', cle), expire: Date.now() + duree, version: c.version })
+    await entrer()
+  } catch {
+    msg.textContent = 'Wrong password.'
+    b.disabled = false
+  }
+})
+</script>
+</body>
+</html>
