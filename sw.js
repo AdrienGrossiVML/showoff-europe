@@ -28,7 +28,7 @@ async function contenu(k, relatif) {
   if (!dechiffres.has(relatif)) {
     dechiffres.set(relatif, (async () => {
       const r = await fetch(`${self.registration.scope}${relatif}.enc`)
-      if (!r.ok) throw new Error(String(r.status))
+      if (!r.ok) throw new Error(r.status === 404 ? '404' : String(r.status))
       const buf = await r.arrayBuffer()
       return crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, k, buf.slice(12))
     })())
@@ -41,7 +41,15 @@ async function servir(requete, relatif) {
   const portee = self.registration.scope
   if (!k) return requete.mode === 'navigate' ? Response.redirect(`${portee}index.html`, 302) : new Response('', { status: 401 })
   let clair
-  try { clair = await contenu(k, relatif) } catch { dechiffres.delete(relatif); return new Response('', { status: 404 }) }
+  try { clair = await contenu(k, relatif) } catch (e) {
+    dechiffres.delete(relatif)
+    if (e.message === '404') return new Response('', { status: 404 })
+    // La clé ne déchiffre plus (mot de passe changé) : on l'oublie et on revient à la page du mot de passe.
+    cleMemo = null
+    const db = await base()
+    db.transaction('cle', 'readwrite').objectStore('cle').delete('k')
+    return requete.mode === 'navigate' ? Response.redirect(`${portee}index.html`, 302) : new Response('', { status: 401 })
+  }
   const ext = relatif.split('.').pop().toLowerCase()
   const type = TYPES[ext] ?? 'application/octet-stream'
   if (ext !== 'mp4' && ext !== 'webm') dechiffres.delete(relatif) // seuls les médias restent en mémoire
