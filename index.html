@@ -40,7 +40,7 @@
 <script>
 // Page d'entrée : le mot de passe donne la clé (PBKDF2) qui déchiffre chaque fichier de la présentation (AES-GCM),
 // à la volée, dans le navigateur (sw.js). La clé est gardée sur ce navigateur (IndexedDB), jamais le mot de passe.
-const PRESENTATION = 'presentation.html?v=sequence'
+const PRESENTATION = 'presentation.html'
 const base = () => new Promise((ok, ko) => { const r = indexedDB.open('showoff', 1); r.onupgradeneeded = () => r.result.createObjectStore('cle'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error) })
 async function lireCle() { const db = await base(); return new Promise((ok) => { const r = db.transaction('cle').objectStore('cle').get('k'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null) }) }
 async function ecrireCle(v) { const db = await base(); return new Promise((ok) => { const t = db.transaction('cle', 'readwrite'); t.objectStore('cle').put(v, 'k'); t.oncomplete = ok }) }
